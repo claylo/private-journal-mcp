@@ -97,7 +97,50 @@ describe('JournalManager', () => {
     expect(lines[1]).toMatch(/^title: ".*"$/);
     expect(lines[2]).toMatch(/^date: \d{4}-\d{2}-\d{2}T/);
     expect(lines[3]).toMatch(/^timestamp: \d+$/);
-    expect(lines[4]).toBe('---');
+    expect(lines[4]).toMatch(/^project: ".*"$/);
+    expect(lines[5]).toMatch(/^project_path: ".*"$/);
+    expect(lines[6]).toBe('---');
+  });
+
+  test('frontmatter records active project name and path from cwd', async () => {
+    const fakeCwd = '/Users/example/code/widget-factory';
+    const projectAwareManager = new JournalManager(projectTempDir, undefined, () => fakeCwd);
+
+    await projectAwareManager.writeThoughts({
+      reflections: 'Project frontmatter check from user side',
+      project_notes: 'Project frontmatter check from project side'
+    });
+
+    const today = new Date();
+    const dateString = getFormattedDate(today);
+
+    const userDayDir = path.join(userTempDir, '.private-journal', dateString);
+    const userMdFile = (await fs.readdir(userDayDir)).find(f => f.endsWith('.md'))!;
+    const userContent = await fs.readFile(path.join(userDayDir, userMdFile), 'utf8');
+    expect(userContent).toContain('project: "widget-factory"');
+    expect(userContent).toContain(`project_path: "${fakeCwd}"`);
+
+    const projectDayDir = path.join(projectTempDir, dateString);
+    const projectMdFile = (await fs.readdir(projectDayDir)).find(f => f.endsWith('.md'))!;
+    const projectContent = await fs.readFile(path.join(projectDayDir, projectMdFile), 'utf8');
+    expect(projectContent).toContain('project: "widget-factory"');
+    expect(projectContent).toContain(`project_path: "${fakeCwd}"`);
+  });
+
+  test('frontmatter escapes double quotes in project paths', async () => {
+    const trickyCwd = '/Users/example/code/has "quotes" in name';
+    const trickyManager = new JournalManager(projectTempDir, undefined, () => trickyCwd);
+
+    await trickyManager.writeThoughts({ reflections: 'Quote escaping check' });
+
+    const today = new Date();
+    const dateString = getFormattedDate(today);
+    const userDayDir = path.join(userTempDir, '.private-journal', dateString);
+    const userMdFile = (await fs.readdir(userDayDir)).find(f => f.endsWith('.md'))!;
+    const userContent = await fs.readFile(path.join(userDayDir, userMdFile), 'utf8');
+
+    expect(userContent).toContain('project: "has \\"quotes\\" in name"');
+    expect(userContent).toContain('project_path: "/Users/example/code/has \\"quotes\\" in name"');
   });
 
   test('writeThoughts produces distinct filenames for rapid successive writes', async () => {

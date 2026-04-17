@@ -11,11 +11,17 @@ export class JournalManager {
   private projectJournalPath: string;
   private userJournalPath: string;
   private embeddingService: EmbeddingService;
+  private getCwd: () => string;
 
-  constructor(projectJournalPath: string, userJournalPath?: string) {
+  constructor(
+    projectJournalPath: string,
+    userJournalPath?: string,
+    getCwd: () => string = () => process.cwd()
+  ) {
     this.projectJournalPath = projectJournalPath;
     this.userJournalPath = userJournalPath || resolveUserJournalPath();
     this.embeddingService = EmbeddingService.getInstance();
+    this.getCwd = getCwd;
   }
 
   async writeThoughts(thoughts: {
@@ -27,7 +33,8 @@ export class JournalManager {
     world_knowledge?: string;
   }): Promise<void> {
     const timestamp = new Date();
-    
+    const activeProject = this.resolveActiveProject();
+
     // Split thoughts into project-local and user-global
     const projectThoughts = { project_notes: thoughts.project_notes };
     const userThoughts = {
@@ -37,16 +44,26 @@ export class JournalManager {
       technical_insights: thoughts.technical_insights,
       world_knowledge: thoughts.world_knowledge
     };
-    
+
     // Write project notes to project directory
     if (projectThoughts.project_notes) {
-      await this.writeThoughtsToLocation(projectThoughts, timestamp, this.projectJournalPath);
+      await this.writeThoughtsToLocation(projectThoughts, timestamp, this.projectJournalPath, activeProject);
     }
-    
+
     // Write user thoughts to user directory
     const hasUserContent = Object.values(userThoughts).some(value => value !== undefined);
     if (hasUserContent) {
-      await this.writeThoughtsToLocation(userThoughts, timestamp, this.userJournalPath);
+      await this.writeThoughtsToLocation(userThoughts, timestamp, this.userJournalPath, activeProject);
+    }
+  }
+
+  private resolveActiveProject(): { name: string; path: string } | null {
+    try {
+      const cwd = this.getCwd();
+      if (!cwd) return null;
+      return { name: path.basename(cwd), path: cwd };
+    } catch {
+      return null;
     }
   }
 
@@ -75,18 +92,19 @@ export class JournalManager {
       world_knowledge?: string;
     },
     timestamp: Date,
-    basePath: string
+    basePath: string,
+    activeProject: { name: string; path: string } | null
   ): Promise<void> {
     const dateString = this.formatDate(timestamp);
     const timeString = this.formatTimestamp(timestamp);
-    
+
     const dayDirectory = path.join(basePath, dateString);
     const fileName = `${timeString}.md`;
     const filePath = path.join(dayDirectory, fileName);
 
     await this.ensureDirectoryExists(dayDirectory);
-    
-    const formattedEntry = this.formatThoughts(thoughts, timestamp);
+
+    const formattedEntry = this.formatThoughts(thoughts, timestamp, activeProject);
     await fs.writeFile(filePath, formattedEntry, 'utf8');
 
     // Generate and save embedding
@@ -100,7 +118,7 @@ export class JournalManager {
     user_context?: string;
     technical_insights?: string;
     world_knowledge?: string;
-  }, timestamp: Date): string {
+  }, timestamp: Date, activeProject: { name: string; path: string } | null): string {
     const timeDisplay = timestamp.toLocaleTimeString('en-US', { 
       hour12: true, 
       hour: 'numeric', 
@@ -139,14 +157,22 @@ export class JournalManager {
       sections.push(`## World Knowledge\n\n${thoughts.world_knowledge}`);
     }
 
+    const projectLines = activeProject
+      ? `\nproject: "${this.escapeYamlDoubleQuoted(activeProject.name)}"\nproject_path: "${this.escapeYamlDoubleQuoted(activeProject.path)}"`
+      : '';
+
     return `---
 title: "${timeDisplay} - ${dateDisplay}"
 date: ${timestamp.toISOString()}
-timestamp: ${timestamp.getTime()}
+timestamp: ${timestamp.getTime()}${projectLines}
 ---
 
 ${sections.join('\n\n')}
 `;
+  }
+
+  private escapeYamlDoubleQuoted(value: string): string {
+    return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
   }
 
   private async generateEmbeddingForEntry(

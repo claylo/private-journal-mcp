@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **`project` and `project_path` fields** in YAML frontmatter on every entry. `project` is the basename of the working directory active when the entry was written; `project_path` is the full absolute path. Especially useful for the user-global journal at `~/.private-journal/`, where entries from many projects share one storage location and previously had no machine-readable trace of which project they came from.
+
 ## [2.0.0] - 2026-04-11
 
 ### Why this release

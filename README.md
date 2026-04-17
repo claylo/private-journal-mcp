@@ -138,6 +138,8 @@ Each markdown file contains YAML frontmatter and structured sections:
 title: "2:30:45 PM - May 31, 2025"
 date: 2025-05-31T14:30:45.123Z
 timestamp: 1717160645123
+project: "private-journal-mcp"
+project_path: "/Users/jesse/code/private-journal-mcp"
 ---
 
 ## Reflections
@@ -148,6 +150,8 @@ I'm excited about this new search feature...
 
 Vector embeddings provide semantic understanding...
 ```
+
+The `project` and `project_path` fields record the working directory active when the entry was written. They're especially useful for the user-global journal, where entries from many projects share one storage location.
 
 ## Development
 
